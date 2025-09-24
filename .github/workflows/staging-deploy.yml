@@ -1,0 +1,45 @@
+name: Staging Deployment
+
+on:
+  pull_request:
+    branches:
+      - develop
+
+jobs:
+  deploy-staging:
+    runs-on: ubuntu-22.04
+    environment: staging
+    if: github.event.pull_request.merged == true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+
+  deploy-pages:
+    needs: deploy-staging
+    runs-on: ubuntu-22.04
+    environment: staging
+    steps:
+      - uses: actions/deploy-pages@v4
+        with:
+          token: ${{ secrets.STAGING_TOKEN }}
+
+  merge-to-main:
+    needs: deploy-pages
+    runs-on: ubuntu-22.04
+    if: success()
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: develop
+      - name: Configure Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+      - name: Merge develop into main
+        run: |
+          git fetch origin main
+          git checkout main
+          git merge origin/develop --no-ff -m "Auto-merge from develop after successful staging deployment"
+          git push origin main
